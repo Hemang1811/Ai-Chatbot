@@ -1,0 +1,12 @@
+# Maven compiled output
+target/
+
+# IDE & OS files
+.vscode/
+.idea/
+*.iml
+.DS_Store
+
+# Environment / secret files
+.env
+*.env
