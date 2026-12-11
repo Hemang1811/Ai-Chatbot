@@ -1,0 +1,28 @@
+# Java AI Console Chatbot (Gemini API + MongoDB Atlas)
+
+A Java-based command-line AI chatbot built with Maven that integrates the **Google GenAI SDK** for multi-turn conversational AI responses and **MongoDB Atlas** for cloud chat history persistence.
+
+## Features
+- **Stateful Multi-Turn Conversations:** Uses Gemini's `Chat` session API so the assistant remembers context across follow-up prompts within a session.
+- **Cloud Database Persistence:** Automatically logs every user prompt and assistant response with timestamps to a MongoDB Atlas cluster (`chatbot_db.messages`).
+- **Secure Credential Management:** Reads API keys and database connection URIs via environment variables (`GEMINI_API_KEY` and `MONGO_URI`) with zero hardcoded secrets.
+- **Safe Resource Handling:** Uses Java `try-with-resources` to cleanly close network clients and console input streams on exit.
+
+## Tech Stack
+- **Language:** Java (JDK 17+)
+- **Build Tool:** Apache Maven
+- **AI SDK:** Google GenAI Java SDK (`com.google.genai`)
+- **Database:** MongoDB Atlas & MongoDB Java Sync Driver (`org.mongodb:mongodb-driver-sync`)
+
+## Project Structure
+```text
+Ai-Chatbot/
+├── .gitignore
+├── pom.xml
+├── README.md
+└── src/
+    └── main/
+        └── java/
+            └── com/
+                └── hemang/
+                    └── App.java
