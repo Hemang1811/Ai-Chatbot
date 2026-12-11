@@ -1,16 +1,21 @@
 package com.hemang;
 
-import com.google.genai.Chat;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Scanner;
+
+import org.bson.Document;
 import com.google.genai.Client;
+import com.google.genai.types.Content;
 import com.google.genai.types.GenerateContentResponse;
+import com.google.genai.types.Part;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoDatabase;
-import org.bson.Document;
-
-import java.time.Instant;
-import java.util.Scanner;
+import com.mongodb.client.model.Sorts;
 
 public class App 
 {
@@ -32,8 +37,8 @@ public class App
             MongoDatabase db = mongoClient.getDatabase("chatbot_db");
             MongoCollection<Document> messagesCollection = db.getCollection("messages");
 
-            // Start a Gemini chat session (this object remembers past messages!)
-            Chat chat = geminiClient.chats.create("gemini-3.5-flash-lite");
+            List<Content> conversationHistory = new ArrayList<>(loadChatHistory(messagesCollection, 20));
+            System.out.println("Loaded " + conversationHistory.size() + " previous messages from MongoDB.");
 
             System.out.println("Chatbot is ready! Type 'exit' to stop.");
 
@@ -53,20 +58,39 @@ public class App
                     continue;
                 }
 
-                // 1. Send your message to Gemini and get the response
-                GenerateContentResponse response = chat.sendMessage(userText);
-                String botReply = response.text();
-                System.out.println("Bot: " + botReply);
+                
+
+                
 
                 // 2. Save both messages to MongoDB (we will write this helper method next)
+                conversationHistory.add(
+                Content.builder()
+                .role("user")
+                .parts(List.of(Part.fromText(userText)))
+                .build()
+                );
+
+                GenerateContentResponse response = geminiClient.models.generateContent(
+                        "gemini-3.5-flash-lite",
+                        conversationHistory,
+                        null
+                );
+                // 1. Send your message to Gemini and get the response
+                String botReply = response.text();
+                System.out.println("Bot: " + botReply);
+                conversationHistory.add(
+                        Content.builder()
+                                .role("model")
+                                .parts(List.of(Part.fromText(botReply)))
+                                .build()
+                );
                 saveToMongo(messagesCollection, "user", userText);
-                saveToMongo(messagesCollection, "assistant", botReply);
+                saveToMongo(messagesCollection, "assistant", botReply);                
             }
 
         } catch (Exception e) {
             System.err.println("Something went wrong: " + e.getMessage());
         }
-        
     }
     private static void saveToMongo(MongoCollection<Document> collection, String sender, String text) {
         // MongoDB stores data as JSON-like Documents (Key -> Value pairs)
@@ -77,5 +101,38 @@ public class App
 
         // Insert the document into the cloud database
         collection.insertOne(doc);
+    }
+
+    private static List<Content> loadChatHistory(MongoCollection<Document> collection, int limit) {
+        List<Document> recentDocs = new ArrayList<>();
+
+        // Fetch the newest 'limit' messages first, then reverse them into chronological order
+        collection.find()
+                .sort(Sorts.descending("timestamp"))
+                .limit(limit)
+                .into(recentDocs);
+        Collections.reverse(recentDocs);
+
+        List<Content> history = new ArrayList<>();
+        for (Document doc : recentDocs) {
+            // Supports either "role"/"content" or "sender"/"text" field names
+            String rawRole = doc.containsKey("role") ? doc.getString("role") : doc.getString("sender");
+            String text = doc.containsKey("content") ? doc.getString("content") : doc.getString("text");
+
+            if (rawRole == null || text == null || text.isBlank()) {
+                continue;
+            }
+
+            // Gemini expects "user" or "model" (not "assistant")
+            String geminiRole = rawRole.equalsIgnoreCase("user") ? "user" : "model";
+
+            Content content = Content.builder()
+                    .role(geminiRole)
+                    .parts(List.of(Part.fromText(text)))
+                    .build();
+            history.add(content);
+        }
+
+        return history;
     }
 }
